@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Conciliación Fiscal | Herogra</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    :root {
+      --azul: #0874c9;
+      --azul-oscuro: #17365d;
+      --azul-claro: #eef8ff;
+      --borde: #9dc9e8;
+      --amarillo: #fff4c9;
+      --crema: #fffdf5;
+      --texto-secundario: #667085;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: var(--azul-oscuro);
+      background: #f7fbff;
+    }
+
+    .aplicacion {
+      display: grid;
+      grid-template-columns: 235px 1fr;
+      min-height: 100vh;
+    }
+
+    aside {
+      background: linear-gradient(180deg, #ffffff, #f1f7fc);
+      border-right: 1px solid #c9e0f2;
+      padding: 22px 13px;
+    }
+
+    .marca {
+      font-size: 21px;
+      font-weight: 800;
+      margin-bottom: 30px;
+    }
+
+    .marca span {
+      display: block;
+      margin-top: 5px;
+      color: var(--texto-secundario);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .grupo-menu {
+      width: 100%;
+      padding: 12px;
+      border: 0;
+      border-top: 1px solid #d5e6f4;
+      background: transparent;
+      color: var(--azul-oscuro);
+      text-align: left;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .submenu {
+      padding-top: 4px;
+    }
+
+    .opcion-menu {
+      display: block;
+      width: 100%;
+      margin: 3px 0;
+      padding: 11px 12px 11px 29px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--azul-oscuro);
+      text-align: left;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .opcion-menu:hover,
+    .opcion-menu.activa {
+      color: white;
+      background: var(--azul);
+    }
+
+    main {
+      min-width: 0;
+      padding: 20px;
+    }
+
+    .cabecera {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 29px;
+    }
+
+    .subtitulo {
+      margin: 3px 0 16px;
+      font-size: 17px;
+    }
+
+    .selectores {
+      display: flex;
+      gap: 8px;
+    }
+
+    select,
+    input {
+      padding: 8px 9px;
+      border: 1px solid #b5d3e9;
+      border-radius: 6px;
+      background: white;
+      color: var(--azul-oscuro);
+    }
+
+    .zona-carga {
+      display: block;
+      margin: 5px 0 11px;
+      padding: 20px;
+      border: 2px dashed #1683d8;
+      border-radius: 8px;
+      background: var(--azul-claro);
+      color: #1765a5;
+      text-align: center;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .zona-carga:hover {
+      background: #e4f4ff;
+    }
+
+    #archivoExcel {
+      display: none;
+    }
+
+    .estado {
+      padding: 7px 10px;
+      font-weight: 700;
+    }
+
+    .filtros {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: 8px;
+      margin: 11px 0;
+    }
+
+    .campo label {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 12px;
+    }
+
+    .campo input {
+      width: 125px;
+    }
+
+    .campo.nombre input {
+      width: 190px;
+    }
+
+    .conexion {
+      margin-left: auto;
+      padding: 9px 13px;
+      border: 0;
+      border-radius: 6px;
+      color: #82909d;
+      background: #e7edf2;
+      font-weight: 700;
+    }
+
+    .resumen {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .indicador {
+      min-width: 150px;
+      padding: 9px 12px;
+      border: 1px solid #c3ddef;
+      border-radius: 7px;
+      background: white;
+    }
+
+    .indicador strong {
+      display: block;
+      font-size: 18px;
+    }
+
+    .tabla-contenedor {
+      max-height: 65vh;
+      overflow: auto;
+      border: 1px solid #65abe0;
+      border-radius: 8px;
+      background: white;
+    }
+
+    table {
+      width: 100%;
+      min-width: 1460px;
+      border-collapse: collapse;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 9px 7px;
+      border-bottom: 1px solid #8fc0e2;
+      background: var(--amarillo);
+      font-size: 12px;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 7px;
+      border-right: 1px solid #e3eef6;
+      border-bottom: 1px solid #d3e6f4;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    tbody tr:nth-child(even) {
+      background: var(--crema);
+    }
+
+    .codigo {
+      font-family: Consolas, monospace;
+      font-weight: 800;
+    }
+
+    .etiqueta {
+      display: inline-block;
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: #eaf5ff;
+    }
+
+    .revisar {
+      color: #945700;
+      background: #fff0c7;
+    }
+
+    .boton-fila {
+      margin-right: 3px;
+      padding: 5px 7px;
+      border: 0;
+      border-radius: 4px;
+      background: var(--azul);
+      color: white;
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .vacio {
+      padding: 45px;
+      color: var(--texto-secundario);
+      text-align: center;
+    }
+
+    .pie {
+      margin-top: 12px;
+      padding: 11px;
+      border: 1px solid var(--borde);
+      border-radius: 7px;
+      background: var(--azul-claro);
+      font-weight: 650;
+    }
+
+    @media (max-width: 850px) {
+      .aplicacion {
+        grid-template-columns: 1fr;
+      }
+
+      aside {
+        border-right: 0;
+        border-bottom: 1px solid #c9e0f2;
+      }
+
+      .cabecera {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="aplicacion">
+
+    <aside>
+      <div class="marca">
+        Conciliación fiscal
+        <span>HER · Herogra Fertilizantes</span>
+      </div>
+
+      <button id="librosMenu" class="grupo-menu" type="button">
+        ▾ Libros IVA - SII
+      </button>
+
+      <div id="submenu" class="submenu">
+        <button
+          class="opcion-menu activa"
+          data-libro="emitidas"
+          type="button">
+          Facturas emitidas
+        </button>
+
+        <button
+          class="opcion-menu"
+          data-libro="recibidas"
+          type="button">
+          Facturas recibidas
+        </button>
+      </div>
+    </aside>
+
+    <main>
+      <div class="cabecera">
+        <div>
+          <h1 id="titulo">Facturas emitidas</h1>
+          <div id="subtitulo" class="subtitulo">
+            Libro de IVA repercutido · HER
+          </div>
+        </div>
+
+        <div class="selectores">
+          <select aria-label="Ejercicio">
+            <option>2022</option>
+            <option>2023</option>
+            <option>2024</option>
+            <option>2025</option>
+            <option>2026</option>
+          </select>
+
+          <select aria-label="Mes">
+            <option>Enero</option>
+            <option>Febrero</option>
+            <option>Marzo</option>
+            <option>Abril</option>
+            <option>Mayo</option>
+            <option>Junio</option>
+            <option>Julio</option>
+            <option>Agosto</option>
+            <option>Septiembre</option>
+            <option>Octubre</option>
+            <option>Noviembre</option>
+            <option>Diciembre</option>
+          </select>
+        </div>
+      </div>
+
+      <label id="zonaCarga" class="zona-carga" for="archivoExcel">
+        Selecciona aquí el libro de IVA repercutido de D365
+      </label>
+
+      <input
+        id="archivoExcel"
+        type="file"
+        accept=".xlsx,.xls,.csv">
+
+      <div class="estado">
+        ▸ Archivo importado:
+        <span id="nombreArchivo">ninguno</span>
+      </div>
+
+      <div class="filtros">
+        <div class
