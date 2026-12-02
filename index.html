@@ -380,7 +380,148 @@
       <div class="estado">
         ▸ Archivo importado:
         <span id="nombreArchivo">ninguno</span>
+        <span id="estadoCarga" role="status" aria-live="polite"></span>
       </div>
 
-      <div class="filtros">
-        <div class
+      <div class="tabla-contenedor">
+        <table>
+          <thead id="cabeceraTabla"></thead>
+          <tbody id="filasTabla">
+            <tr>
+              <td class="vacio">Selecciona un archivo para mostrar sus filas.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const selectorArchivo = document.getElementById("archivoExcel");
+    const zonaCarga = document.getElementById("zonaCarga");
+    const nombreArchivo = document.getElementById("nombreArchivo");
+    const estadoCarga = document.getElementById("estadoCarga");
+    const cabeceraTabla = document.getElementById("cabeceraTabla");
+    const filasTabla = document.getElementById("filasTabla");
+
+    function mostrarError(mensaje) {
+      estadoCarga.textContent = ` · ${mensaje}`;
+    }
+
+    function mostrarFilas(filas) {
+      cabeceraTabla.replaceChildren();
+      filasTabla.replaceChildren();
+
+      if (filas.length === 0) {
+        filasTabla.innerHTML =
+          '<tr><td class="vacio">El archivo no contiene filas.</td></tr>';
+        estadoCarga.textContent = " · 0 filas cargadas";
+        return;
+      }
+
+      const cabeceras = filas[0];
+      const filasDatos = filas.slice(1);
+      let cantidadColumnas = cabeceras.length;
+      filasDatos.forEach((fila) => {
+        cantidadColumnas = Math.max(cantidadColumnas, fila.length);
+      });
+      const filaCabecera = document.createElement("tr");
+
+      for (let columna = 0; columna < cantidadColumnas; columna += 1) {
+        const celda = document.createElement("th");
+        celda.textContent = cabeceras[columna] ?? "";
+        filaCabecera.appendChild(celda);
+      }
+      cabeceraTabla.appendChild(filaCabecera);
+
+      if (filasDatos.length === 0) {
+        const filaVacia = document.createElement("tr");
+        const celdaVacia = document.createElement("td");
+        celdaVacia.className = "vacio";
+        celdaVacia.colSpan = cantidadColumnas || 1;
+        celdaVacia.textContent = "El archivo no contiene filas de datos.";
+        filaVacia.appendChild(celdaVacia);
+        filasTabla.appendChild(filaVacia);
+        estadoCarga.textContent = " · 0 filas cargadas";
+        return;
+      }
+
+      filasDatos.forEach((fila) => {
+        const filaTabla = document.createElement("tr");
+        for (let columna = 0; columna < cantidadColumnas; columna += 1) {
+          const celda = document.createElement("td");
+          celda.textContent = fila[columna] ?? "";
+          filaTabla.appendChild(celda);
+        }
+        filasTabla.appendChild(filaTabla);
+      });
+
+      estadoCarga.textContent = ` · ${filasDatos.length} filas cargadas`;
+    }
+
+    function cargarArchivo(archivo) {
+      if (!archivo) {
+        return;
+      }
+
+      nombreArchivo.textContent = archivo.name;
+      estadoCarga.textContent = " · Cargando...";
+
+      if (!/\.(xlsx|xls|csv)$/i.test(archivo.name)) {
+        mostrarError("Formato no válido. Selecciona un archivo .xlsx, .xls o .csv.");
+        return;
+      }
+
+      if (typeof XLSX === "undefined") {
+        mostrarError("No se pudo cargar la librería XLSX. Comprueba tu conexión e inténtalo de nuevo.");
+        return;
+      }
+
+      const lector = new FileReader();
+      lector.onload = (evento) => {
+        try {
+          const libro = XLSX.read(evento.target.result, { type: "array" });
+          const primeraHoja = libro.Sheets[libro.SheetNames[0]];
+
+          if (!primeraHoja) {
+            mostrarError("El archivo no contiene ninguna hoja para importar.");
+            return;
+          }
+
+          const filas = XLSX.utils.sheet_to_json(primeraHoja, {
+            header: 1,
+            defval: "",
+            raw: false
+          });
+          mostrarFilas(filas);
+        } catch (error) {
+          mostrarError(`No se pudo leer el archivo: ${error.message}`);
+        }
+      };
+      lector.onerror = () => {
+        mostrarError("No se pudo leer el archivo seleccionado.");
+      };
+      lector.readAsArrayBuffer(archivo);
+    }
+
+    zonaCarga.addEventListener("click", (evento) => {
+      evento.preventDefault();
+      selectorArchivo.click();
+    });
+
+    selectorArchivo.addEventListener("change", () => {
+      cargarArchivo(selectorArchivo.files[0]);
+    });
+
+    zonaCarga.addEventListener("dragover", (evento) => {
+      evento.preventDefault();
+      evento.dataTransfer.dropEffect = "copy";
+    });
+
+    zonaCarga.addEventListener("drop", (evento) => {
+      evento.preventDefault();
+      cargarArchivo(evento.dataTransfer.files[0]);
+    });
+  </script>
+</body>
+</html>
