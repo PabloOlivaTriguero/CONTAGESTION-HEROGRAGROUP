@@ -343,7 +343,7 @@
         </div>
 
         <div class="selectores">
-          <select aria-label="Ejercicio">
+          <select id="selectorEjercicio" aria-label="Ejercicio">
             <option>2022</option>
             <option>2023</option>
             <option>2024</option>
@@ -351,19 +351,19 @@
             <option>2026</option>
           </select>
 
-          <select aria-label="Mes">
-            <option>Enero</option>
-            <option>Febrero</option>
-            <option>Marzo</option>
-            <option>Abril</option>
-            <option>Mayo</option>
-            <option>Junio</option>
-            <option>Julio</option>
-            <option>Agosto</option>
-            <option>Septiembre</option>
-            <option>Octubre</option>
-            <option>Noviembre</option>
-            <option>Diciembre</option>
+          <select id="selectorMes" aria-label="Mes">
+            <option value="01">Enero</option>
+            <option value="02">Febrero</option>
+            <option value="03">Marzo</option>
+            <option value="04">Abril</option>
+            <option value="05">Mayo</option>
+            <option value="06">Junio</option>
+            <option value="07">Julio</option>
+            <option value="08">Agosto</option>
+            <option value="09">Septiembre</option>
+            <option value="10">Octubre</option>
+            <option value="11">Noviembre</option>
+            <option value="12">Diciembre</option>
           </select>
         </div>
       </div>
@@ -382,6 +382,7 @@
         <span id="nombreArchivo">ninguno</span>
         <span id="estadoCarga" role="status" aria-live="polite"></span>
       </div>
+      <div id="indicacionPeriodo" class="estado" role="status" aria-live="polite"></div>
 
       <div class="tabla-contenedor">
         <table>
@@ -401,8 +402,147 @@
     const zonaCarga = document.getElementById("zonaCarga");
     const nombreArchivo = document.getElementById("nombreArchivo");
     const estadoCarga = document.getElementById("estadoCarga");
+    const indicacionPeriodo = document.getElementById("indicacionPeriodo");
     const cabeceraTabla = document.getElementById("cabeceraTabla");
     const filasTabla = document.getElementById("filasTabla");
+    const selectorEjercicio = document.getElementById("selectorEjercicio");
+    const selectorMes = document.getElementById("selectorMes");
+    const titulo = document.getElementById("titulo");
+    const subtitulo = document.getElementById("subtitulo");
+    const meses = [
+      "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+      "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ];
+    const tiposLibro = {
+      emitidas: { archivo: "Repercutido", titulo: "Facturas emitidas" },
+      recibidas: { archivo: "Soportado", titulo: "Facturas recibidas" }
+    };
+    const nombreBaseDatos = "herograLibrosD365";
+    let baseDatos;
+    let promesaBaseDatos;
+    let empresaActual = "HER";
+    let tipoActual = "emitidas";
+    let generacionCarga = 0;
+
+    function abrirBaseDatos() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) {
+          reject(new Error("Este navegador no permite persistencia local de libros."));
+          return;
+        }
+
+        const solicitud = indexedDB.open(nombreBaseDatos, 1);
+        solicitud.onupgradeneeded = () => {
+          const db = solicitud.result;
+          if (!db.objectStoreNames.contains("libros")) {
+            db.createObjectStore("libros", { keyPath: "clave" });
+          }
+          if (!db.objectStoreNames.contains("configuracion")) {
+            db.createObjectStore("configuracion", { keyPath: "clave" });
+          }
+        };
+        solicitud.onsuccess = () => {
+          baseDatos = solicitud.result;
+          baseDatos.onversionchange = () => baseDatos.close();
+          resolve(baseDatos);
+        };
+        solicitud.onerror = () => reject(solicitud.error);
+        solicitud.onblocked = () => reject(
+          new Error("La base de datos local está bloqueada por otra pestaña.")
+        );
+      });
+    }
+
+    function asegurarBaseDatos() {
+      if (!promesaBaseDatos) {
+        promesaBaseDatos = abrirBaseDatos();
+      }
+      return promesaBaseDatos;
+    }
+
+    function claveLibro(periodo) {
+      return [
+        periodo.empresa,
+        periodo.ejercicio,
+        periodo.mes,
+        periodo.tipo
+      ].join("|");
+    }
+
+    function leerRegistro(nombreAlmacen, clave) {
+      return new Promise((resolve, reject) => {
+        const transaccion = baseDatos.transaction(nombreAlmacen, "readonly");
+        const solicitud = transaccion.objectStore(nombreAlmacen).get(clave);
+        let resultado;
+        solicitud.onsuccess = () => {
+          resultado = solicitud.result;
+        };
+        transaccion.oncomplete = () => resolve(resultado);
+        transaccion.onerror = () => reject(transaccion.error);
+        transaccion.onabort = () => reject(transaccion.error);
+      });
+    }
+
+    function guardarRegistro(nombreAlmacen, registro) {
+      return new Promise((resolve, reject) => {
+        const transaccion = baseDatos.transaction(nombreAlmacen, "readwrite");
+        transaccion.objectStore(nombreAlmacen).put(registro);
+        transaccion.oncomplete = resolve;
+        transaccion.onerror = () => reject(transaccion.error);
+        transaccion.onabort = () => reject(transaccion.error);
+      });
+    }
+
+    function guardarSeleccion() {
+      return guardarRegistro("configuracion", {
+        clave: "seleccionActual",
+        empresa: empresaActual,
+        ejercicio: selectorEjercicio.value,
+        mes: selectorMes.value,
+        tipo: tipoActual
+      });
+    }
+
+    function actualizarSelectorPeriodo(ejercicio, mes) {
+      const opcionEjercicio = Array.from(selectorEjercicio.options)
+        .find((opcion) => opcion.value === String(ejercicio));
+      if (!opcionEjercicio) {
+        const opcion = document.createElement("option");
+        opcion.value = String(ejercicio);
+        opcion.textContent = String(ejercicio);
+        selectorEjercicio.appendChild(opcion);
+      }
+      selectorEjercicio.value = String(ejercicio);
+      selectorMes.value = String(mes).padStart(2, "0");
+    }
+
+    function actualizarCabeceraLibro() {
+      const libro = tiposLibro[tipoActual];
+      titulo.textContent = libro.titulo;
+      subtitulo.textContent = `Libro de IVA ${tipoActual === "emitidas" ? "repercutido" : "soportado"} · ${empresaActual}`;
+      zonaCarga.textContent = `Selecciona aquí el libro de IVA ${libro.archivo.toLowerCase()} de D365`;
+      document.querySelectorAll(".opcion-menu").forEach((boton) => {
+        boton.classList.toggle("activa", boton.dataset.libro === tipoActual);
+      });
+    }
+
+    function limpiarTabla(mensaje) {
+      cabeceraTabla.replaceChildren();
+      filasTabla.replaceChildren();
+      const fila = document.createElement("tr");
+      const celda = document.createElement("td");
+      celda.className = "vacio";
+      celda.textContent = mensaje;
+      fila.appendChild(celda);
+      filasTabla.appendChild(fila);
+    }
+
+    function formatearValor(valor) {
+      if (valor instanceof Date && !Number.isNaN(valor.getTime())) {
+        return valor.toLocaleDateString("es-ES");
+      }
+      return valor == null ? "" : String(valor);
+    }
 
     function mostrarError(mensaje) {
       estadoCarga.textContent = ` · ${mensaje}`;
@@ -450,7 +590,7 @@
         const filaTabla = document.createElement("tr");
         for (let columna = 0; columna < cantidadColumnas; columna += 1) {
           const celda = document.createElement("td");
-          celda.textContent = fila[columna] ?? "";
+          celda.textContent = formatearValor(fila[columna]);
           filaTabla.appendChild(celda);
         }
         filasTabla.appendChild(filaTabla);
@@ -459,49 +599,259 @@
       estadoCarga.textContent = ` · ${filasDatos.length} filas cargadas`;
     }
 
-    function cargarArchivo(archivo) {
+    function analizarNombreArchivo(nombre) {
+      const coincidencia = nombre.match(
+        /^D365_([A-Z0-9-]+)_(Repercutido|Soportado)_(\d{4})-(\d{2})\.(xlsx|xls|csv)$/i
+      );
+      if (!coincidencia) {
+        throw new Error(
+          "El nombre debe seguir el formato D365_HER_Repercutido_2023-01.xlsx (o Soportado)."
+        );
+      }
+
+      const mes = Number(coincidencia[4]);
+      if (mes < 1 || mes > 12) {
+        throw new Error("El mes del nombre de archivo no es válido.");
+      }
+
+      const codigoTipo = coincidencia[2].toLowerCase() === "repercutido"
+        ? "emitidas"
+        : "recibidas";
+      return {
+        empresa: coincidencia[1].toUpperCase(),
+        ejercicio: Number(coincidencia[3]),
+        mes: String(mes).padStart(2, "0"),
+        tipo: codigoTipo
+      };
+    }
+
+    function parsearFecha(valor) {
+      if (valor instanceof Date && !Number.isNaN(valor.getTime())) {
+        return { ejercicio: valor.getFullYear(), mes: valor.getMonth() + 1 };
+      }
+      if (typeof valor === "number" && typeof XLSX !== "undefined") {
+        const fechaExcel = XLSX.SSF.parse_date_code(valor);
+        return fechaExcel ? { ejercicio: fechaExcel.y, mes: fechaExcel.m } : null;
+      }
+      if (typeof valor !== "string" || !valor.trim()) {
+        return null;
+      }
+
+      const texto = valor.trim();
+      let coincidencia = texto.match(/^(\d{4})[-/](\d{1,2})[-/]\d{1,2}/);
+      if (coincidencia) {
+        return { ejercicio: Number(coincidencia[1]), mes: Number(coincidencia[2]) };
+      }
+      coincidencia = texto.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+      if (coincidencia) {
+        return { ejercicio: Number(coincidencia[3]), mes: Number(coincidencia[2]) };
+      }
+      return null;
+    }
+
+    function validarFechas(filas, periodo) {
+      if (!filas.length) {
+        return { incompatibles: 0, columnasFecha: 0 };
+      }
+
+      const normalizar = (valor) => String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase();
+      const indices = filas[0].reduce((resultado, cabecera, indice) => {
+        const nombre = normalizar(cabecera);
+        if (nombre === "fecha" || nombre === "fecha de la factura") {
+          resultado.push(indice);
+        }
+        return resultado;
+      }, []);
+      let incompatibles = 0;
+      let noReconocibles = 0;
+      const ejemplos = [];
+
+      filas.slice(1).forEach((fila, indiceFila) => {
+        indices.forEach((indiceColumna) => {
+          const valor = fila[indiceColumna];
+          if (valor === "" || valor == null) {
+            return;
+          }
+          const fecha = parsearFecha(valor);
+          if (!fecha) {
+            noReconocibles += 1;
+          } else if (fecha.ejercicio !== periodo.ejercicio ||
+              fecha.mes !== Number(periodo.mes)) {
+            incompatibles += 1;
+            if (ejemplos.length < 3) {
+              ejemplos.push(`fila ${indiceFila + 2}: ${formatearValor(valor)}`);
+            }
+          }
+        });
+      });
+      return {
+        incompatibles,
+        noReconocibles,
+        columnasFecha: indices.length,
+        ejemplos
+      };
+    }
+
+    function leerArchivo(archivo) {
+      return new Promise((resolve, reject) => {
+        const lector = new FileReader();
+        lector.onload = (evento) => {
+          try {
+            if (typeof XLSX === "undefined") {
+              throw new Error("No se pudo cargar la librería XLSX. Comprueba tu conexión.");
+            }
+            const libro = XLSX.read(evento.target.result, {
+              type: "array",
+              cellDates: true
+            });
+            const primeraHoja = libro.Sheets[libro.SheetNames[0]];
+            if (!primeraHoja) {
+              throw new Error("El archivo no contiene ninguna hoja para importar.");
+            }
+
+            resolve(XLSX.utils.sheet_to_json(primeraHoja, {
+              header: 1,
+              defval: "",
+              raw: true
+            }));
+          } catch (error) {
+            reject(error);
+          }
+        };
+        lector.onerror = () => reject(new Error("No se pudo leer el archivo seleccionado."));
+        lector.readAsArrayBuffer(archivo);
+      });
+    }
+
+    async function cargarArchivo(archivo) {
       if (!archivo) {
         return;
       }
 
       nombreArchivo.textContent = archivo.name;
       estadoCarga.textContent = " · Cargando...";
+      indicacionPeriodo.textContent = "";
 
-      if (!/\.(xlsx|xls|csv)$/i.test(archivo.name)) {
-        mostrarError("Formato no válido. Selecciona un archivo .xlsx, .xls o .csv.");
+      let periodo;
+      try {
+        periodo = analizarNombreArchivo(archivo.name);
+      } catch (error) {
+        mostrarError(error.message);
         return;
       }
+
+      actualizarSelectorPeriodo(periodo.ejercicio, periodo.mes);
+      empresaActual = periodo.empresa;
+      tipoActual = periodo.tipo;
+      actualizarCabeceraLibro();
 
       if (typeof XLSX === "undefined") {
         mostrarError("No se pudo cargar la librería XLSX. Comprueba tu conexión e inténtalo de nuevo.");
         return;
       }
 
-      const lector = new FileReader();
-      lector.onload = (evento) => {
-        try {
-          const libro = XLSX.read(evento.target.result, { type: "array" });
-          const primeraHoja = libro.Sheets[libro.SheetNames[0]];
-
-          if (!primeraHoja) {
-            mostrarError("El archivo no contiene ninguna hoja para importar.");
-            return;
-          }
-
-          const filas = XLSX.utils.sheet_to_json(primeraHoja, {
-            header: 1,
-            defval: "",
-            raw: false
-          });
-          mostrarFilas(filas);
-        } catch (error) {
-          mostrarError(`No se pudo leer el archivo: ${error.message}`);
+      const generacion = ++generacionCarga;
+      try {
+        await asegurarBaseDatos();
+        const clave = claveLibro(periodo);
+        const existente = await leerRegistro("libros", clave);
+        if (existente && !window.confirm(
+          `Ya existe una carga para ${periodo.empresa}, ${meses[Number(periodo.mes) - 1]} ${periodo.ejercicio}, ${tiposLibro[periodo.tipo].titulo}. ¿Quieres sustituirla por "${archivo.name}"?`
+        )) {
+          await mostrarPeriodoActual();
+          estadoCarga.textContent = " · Se conservó la carga existente.";
+          return;
         }
+
+        const filas = await leerArchivo(archivo);
+        const validacion = validarFechas(filas, periodo);
+        const registro = {
+          clave,
+          empresa: periodo.empresa,
+          ejercicio: periodo.ejercicio,
+          mes: periodo.mes,
+          tipo: periodo.tipo,
+          nombreArchivo: archivo.name,
+          filas,
+          validacion,
+          importado: new Date().toISOString()
+        };
+        await guardarRegistro("libros", registro);
+        if (generacion === generacionCarga) {
+          await guardarSeleccion();
+          renderizarLibro(registro);
+        }
+      } catch (error) {
+        mostrarError(`No se pudo importar o guardar el libro: ${error.message}`);
+      }
+    }
+
+    function renderizarLibro(registro) {
+      empresaActual = registro.empresa;
+      tipoActual = registro.tipo;
+      actualizarSelectorPeriodo(registro.ejercicio, registro.mes);
+      actualizarCabeceraLibro();
+      nombreArchivo.textContent = registro.nombreArchivo;
+      mostrarFilas(registro.filas);
+
+      const detalleFechas = registro.validacion.incompatibles
+        ? ` · Incidencia: ${registro.validacion.incompatibles} fecha(s) fuera del período (${registro.validacion.ejemplos.join("; ")})`
+        : "";
+      const advertenciaFechas = registro.validacion.columnasFecha === 0
+        ? " · No se encontraron columnas Fecha o Fecha de la factura para validar el período"
+        : registro.validacion.noReconocibles
+          ? ` · ${registro.validacion.noReconocibles} fecha(s) no reconocibles para validar`
+          : "";
+      indicacionPeriodo.textContent =
+        `${registro.empresa} · ${meses[Number(registro.mes) - 1]} ${registro.ejercicio} · ${tiposLibro[registro.tipo].titulo} · ${Math.max(registro.filas.length - 1, 0)} filas${detalleFechas}${advertenciaFechas}`;
+    }
+
+    async function mostrarPeriodoActual() {
+      const generacion = ++generacionCarga;
+      const periodo = {
+        empresa: empresaActual,
+        ejercicio: Number(selectorEjercicio.value),
+        mes: selectorMes.value,
+        tipo: tipoActual
       };
-      lector.onerror = () => {
-        mostrarError("No se pudo leer el archivo seleccionado.");
-      };
-      lector.readAsArrayBuffer(archivo);
+      actualizarCabeceraLibro();
+      try {
+        await guardarSeleccion();
+        const registro = await leerRegistro("libros", claveLibro(periodo));
+        if (generacion !== generacionCarga) {
+          return;
+        }
+        if (registro) {
+          renderizarLibro(registro);
+        } else {
+          nombreArchivo.textContent = "ninguno";
+          estadoCarga.textContent = "";
+          indicacionPeriodo.textContent =
+            `${periodo.empresa} · ${meses[Number(periodo.mes) - 1]} ${periodo.ejercicio} · ${tiposLibro[periodo.tipo].titulo} · Sin carga`;
+          limpiarTabla("No hay ningún libro importado para este período.");
+        }
+      } catch (error) {
+        mostrarError(`No se pudo recuperar el libro guardado: ${error.message}`);
+      }
+    }
+
+    async function iniciarAplicacion() {
+      try {
+        await asegurarBaseDatos();
+        const ultimaSeleccion = await leerRegistro("configuracion", "seleccionActual");
+        if (ultimaSeleccion) {
+          empresaActual = ultimaSeleccion.empresa;
+          tipoActual = tiposLibro[ultimaSeleccion.tipo] ? ultimaSeleccion.tipo : "emitidas";
+          actualizarSelectorPeriodo(ultimaSeleccion.ejercicio, ultimaSeleccion.mes);
+        }
+        await mostrarPeriodoActual();
+      } catch (error) {
+        mostrarError(`No se pudo iniciar la persistencia local: ${error.message}`);
+      }
     }
 
     zonaCarga.addEventListener("click", (evento) => {
@@ -511,6 +861,7 @@
 
     selectorArchivo.addEventListener("change", () => {
       cargarArchivo(selectorArchivo.files[0]);
+      selectorArchivo.value = "";
     });
 
     zonaCarga.addEventListener("dragover", (evento) => {
@@ -522,6 +873,17 @@
       evento.preventDefault();
       cargarArchivo(evento.dataTransfer.files[0]);
     });
+
+    selectorEjercicio.addEventListener("change", mostrarPeriodoActual);
+    selectorMes.addEventListener("change", mostrarPeriodoActual);
+    document.querySelectorAll(".opcion-menu").forEach((boton) => {
+      boton.addEventListener("click", () => {
+        tipoActual = boton.dataset.libro;
+        mostrarPeriodoActual();
+      });
+    });
+
+    iniciarAplicacion();
   </script>
 </body>
 </html>
